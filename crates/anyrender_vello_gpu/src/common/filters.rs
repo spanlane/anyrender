@@ -1,15 +1,13 @@
-use std::sync::Arc;
-
 use anyrender::filters::{EdgeMode, Filter, FilterEffect};
 use vello_common::filter_effects::FilterPrimitive;
 
-pub(crate) fn convert_filter(filter: Arc<Filter>) -> Option<vello_common::filter_effects::Filter> {
+pub(crate) fn convert_filter(filter: &Filter) -> Option<vello_common::filter_effects::Filter> {
     let nodes = filter.nodes();
     if nodes.is_empty() {
         return None;
     }
 
-    // Vello Hybrid only supports single-node filters at the moment
+    // Vello GPU only supports single-node filters at the moment
     let node = &filter.nodes()[0];
     let primitive = convert_filter_effect(&node.effect)?;
     Some(vello_common::filter_effects::Filter::from_primitive(
@@ -21,13 +19,18 @@ pub(crate) fn convert_filter_effect(effect: &FilterEffect) -> Option<FilterPrimi
     Some(match effect {
         FilterEffect::Flood(color) => FilterPrimitive::Flood { color: *color },
         FilterEffect::GaussianBlur(blur) => FilterPrimitive::GaussianBlur {
-            std_deviation: blur.std_deviation,
+            std_deviation_x: blur.std_deviation_x,
+            std_deviation_y: blur.std_deviation_y,
             edge_mode: convert_edge_mode(blur.edge_mode),
         },
+        // Vello has one standard deviation for both axes.
+        FilterEffect::DropShadow(shadow) if shadow.std_deviation_x != shadow.std_deviation_y => {
+            return None;
+        }
         FilterEffect::DropShadow(shadow) => FilterPrimitive::DropShadow {
             dx: shadow.dx,
             dy: shadow.dy,
-            std_deviation: shadow.std_deviation,
+            std_deviation: shadow.std_deviation_x,
             color: shadow.color,
             edge_mode: convert_edge_mode(shadow.edge_mode),
         },
